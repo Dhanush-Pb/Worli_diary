@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:get/get.dart';
 import '../../../core/models/models.dart';
-import '../../../core/services/api_service.dart';
+import '../../../core/services/api_service.dart'; // for guarded()
 import '../../../core/services/ist_time.dart';
 
 class AdminController extends GetxController {
@@ -60,13 +60,64 @@ class AdminController extends GetxController {
     return m;
   }
 
-  Future<void> saveProduct(Map<String, dynamic> p) => guarded(() => Api.call('saveProduct', p), ok: 'Product saved');
-  Future<void> adjustWallet(String uid, double amt, String reason) =>
-      guarded(() => Api.call('adminAdjustWallet', {'uid': uid, 'amount': amt, 'reason': reason}), ok: 'Wallet updated');
-  Future<void> addRider(String name, String phone) =>
-      guarded(() => Api.call('addRider', {'name': name, 'phone': phone}), ok: 'Rider added');
-  Future<void> assignRider(String customerId, String? riderId) =>
-      guarded(() => Api.call('assignRider', {'customerId': customerId, 'riderId': riderId}), ok: 'Route updated');
-  Future<void> saveOffer(Map<String, dynamic> o) => guarded(() => Api.call('saveOffer', o), ok: 'Offer saved');
-  Future<void> saveSettings(Map<String, dynamic> s) => guarded(() => Api.call('saveSettings', s), ok: 'Settings saved');
+  // ---- Direct Firestore writes (demo mode, no Cloud Functions) ----
+
+  Future<void> saveProduct(Map<String, dynamic> p) => guarded(() async {
+        final id = p['id'] as String?;
+        final data = Map<String, dynamic>.from(p)..remove('id');
+        final col = db.collection('products');
+        if (id == null) {
+          await col.add(data);
+        } else {
+          await col.doc(id).set(data, SetOptions(merge: true));
+        }
+        return null;
+      }, ok: 'Product saved');
+
+  Future<void> adjustWallet(String uid, double amt, String reason) => guarded(() async {
+        final userRef = db.doc('users/$uid');
+        final txnRef = db.collection('wallet_txns').doc();
+        await db.runTransaction((t) async {
+          t.set(userRef, {'walletBalance': FieldValue.increment(amt)}, SetOptions(merge: true));
+          t.set(txnRef, {
+            'uid': uid,
+            'type': amt >= 0 ? 'credit' : 'debit',
+            'amount': amt.abs(),
+            'note': 'Admin: $reason',
+            'ts': Timestamp.now(),
+          });
+        });
+        return null;
+      }, ok: 'Wallet updated');
+
+  Future<void> addRider(String name, String phone) => guarded(() async {
+        await db.doc('users/rider_$phone').set({
+          'role': 'rider',
+          'name': name,
+          'phone': phone,
+        }, SetOptions(merge: true));
+        return null;
+      }, ok: 'Rider added');
+
+  Future<void> assignRider(String customerId, String? riderId) => guarded(() async {
+        await db.doc('users/$customerId').set({'riderId': riderId}, SetOptions(merge: true));
+        return null;
+      }, ok: 'Route updated');
+
+  Future<void> saveOffer(Map<String, dynamic> o) => guarded(() async {
+        final id = o['id'] as String?;
+        final data = Map<String, dynamic>.from(o)..remove('id');
+        final col = db.collection('offers');
+        if (id == null) {
+          await col.add({...data, 'usedCount': 0, 'totalDiscount': 0});
+        } else {
+          await col.doc(id).set(data, SetOptions(merge: true));
+        }
+        return null;
+      }, ok: 'Offer saved');
+
+  Future<void> saveSettings(Map<String, dynamic> s) => guarded(() async {
+        await db.doc('settings/app').set(s, SetOptions(merge: true));
+        return null;
+      }, ok: 'Settings saved');
 }

@@ -2,19 +2,19 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/auth_service.dart';
 import '../../../core/services/ist_time.dart';
 import '../../../core/services/offline_queue.dart';
 
 class RiderController extends GetxController {
   final db = FirebaseFirestore.instance;
-  final uid = FirebaseAuth.instance.currentUser!.uid;
+  final uid = AuthService.uid!;
   final stops = <Delivery>[].obs;
   final localStatus = <String, String>{}.obs; // deliveryId -> queued status (not yet synced)
   final pendingCount = 0.obs;

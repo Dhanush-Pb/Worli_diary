@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/models/models.dart';
+import '../../../core/services/seed_data.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../controllers/admin_controller.dart';
@@ -24,16 +25,21 @@ class TodayPage extends StatelessWidget {
           if (byRider.isEmpty) const SizedBox(height: 200, child: EmptyState('No deliveries generated for today')),
           for (final e in byRider.entries)
             Card(
-              child: ListTile(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ListTile(
                 title: Text(_c.riders.firstWhereOrNull((r) => r['id'] == e.key)?['name'] ?? e.key,
                     style: const TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: Text('${e.value.length} stops'),
-                trailing: Wrap(spacing: 8, children: [
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Wrap(spacing: 8, runSpacing: 6, children: [
                   Pill('Delivered ${n(e.value, 'delivered')}', AppColors.grass),
                   Pill('Pending ${n(e.value, 'pending')}', AppColors.flame),
                   Pill('Not delivered ${n(e.value, 'not_delivered')}', AppColors.danger),
                 ]),
               ),
+            ]),
             ),
         ]);
       });
@@ -101,14 +107,18 @@ class CustomersPage extends StatelessWidget {
         _title('Customers'),
         for (final u in _c.customers)
           Card(
-            child: ListTile(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ListTile(
               title: Text('${u['name'] ?? u['phone'] ?? u['id']}', style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(() {
                 final s = _c.subs[u['id']];
                 final p = s == null ? null : _c.products.firstWhereOrNull((p) => p.id == s.productId);
                 return '${u['phone'] ?? ''} • ${s == null ? 'No subscription' : '${s.qty} × ${p?.name ?? s.productId} (${s.frequency})'} • Wallet ₹${((u['walletBalance'] ?? 0) as num).toStringAsFixed(0)}';
               }()),
-              trailing: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 DropdownButton<String?>(
                   value: _c.riders.any((r) => r['id'] == u['riderId']) ? u['riderId'] as String? : null,
                   hint: const Text('Assign rider'),
@@ -120,15 +130,17 @@ class CustomersPage extends StatelessWidget {
                     final r = await askForm('Wallet credit / debit', {'Amount (+credit, -debit)': '', 'Reason (required)': ''});
                     final a = double.tryParse(r?['Amount (+credit, -debit)'] ?? '');
                     final why = r?['Reason (required)'] ?? '';
-if (a == null || a == 0 || why.isEmpty) {
-  Get.snackbar('Missing', 'Amount and reason are required');
-  return;
-}                    _c.adjustWallet(u['id'], a, why);
+                    if (a == null || a == 0 || why.isEmpty) {
+                      Get.snackbar('Missing', 'Amount and reason are required');
+                      return;
+                    }
+                    _c.adjustWallet(u['id'], a, why);
                   },
                   child: const Text('Adjust wallet'),
                 ),
               ]),
             ),
+            ]),
           ),
       ]));
 }
@@ -230,6 +242,24 @@ class SettingsPage extends StatelessWidget {
                   });
                 },
                 child: const Text('Edit'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              title: const Text('Demo data'),
+              subtitle: const Text('Adds sample products, offers and settings'),
+              trailing: ElevatedButton(
+                onPressed: () async {
+                  try {
+                    await SeedData.run();
+                    Get.snackbar('Done', 'Demo data added');
+                  } catch (e) {
+                    Get.snackbar('Failed', '$e');
+                  }
+                },
+                child: const Text('Load demo data'),
               ),
             ),
           ),

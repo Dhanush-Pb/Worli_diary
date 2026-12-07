@@ -35,7 +35,7 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(54),
+          minimumSize: const Size(64, 54),
           shape: const StadiumBorder(),
           textStyle: GoogleFonts.nunito(fontSize: 17, fontWeight: FontWeight.w800),
         ),
@@ -75,7 +75,7 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.grass,
           foregroundColor: Colors.black,
-          minimumSize: const Size.fromHeight(68),
+          minimumSize: const Size(64, 68),
           shape: _shape,
           textStyle: GoogleFonts.nunito(fontSize: 20, fontWeight: FontWeight.w900),
         ),

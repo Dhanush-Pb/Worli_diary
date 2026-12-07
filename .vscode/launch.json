@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Consumer",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_consumer.dart"
+    },
+    {
+      "name": "Rider",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_rider.dart"
+    },
+    {
+      "name": "Admin (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_admin.dart",
+      "deviceId": "chrome"
+    }
+  ]
+}

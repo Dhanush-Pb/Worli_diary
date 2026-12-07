@@ -9,6 +9,7 @@ const kFunctionsRegion = 'asia-south1';
 
 Future<void> initFirebase() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  debugPrint('APP PROJECT ID: ${Firebase.app().options.projectId}');
   if (!kIsWeb) {
     FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
   }

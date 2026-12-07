@@ -29,15 +29,16 @@ if (phone.text.length != 10) {
     });
   }
 
-  Future<void> _verify() async {
-    setState(() => busy = true);
-    try {
-      await AuthService.verifyOtp(otp.text.trim());
-    } catch (e) {
-      Get.snackbar('Wrong OTP', 'Please try again');
-    }
-    if (mounted) setState(() => busy = false);
+Future<void> _verify() async {
+  setState(() => busy = true);
+  try {
+    await AuthService.verifyOtp(otp.text.trim());
+  } catch (e) {
+    debugPrint('LOGIN ERROR: $e');
+    Get.snackbar('Login failed', '$e', duration: const Duration(seconds: 10));
   }
+  if (mounted) setState(() => busy = false);
+}
 
   @override
   Widget build(BuildContext c) => Scaffold(
@@ -65,9 +66,12 @@ if (phone.text.length != 10) {
                         maxLength: 6,
                         decoration: const InputDecoration(labelText: 'Enter OTP')),
                   const SizedBox(height: 12),
-                  ElevatedButton(
-                      onPressed: busy ? null : (sent ? _verify : _send),
-                      child: Text(busy ? 'Please wait...' : (sent ? 'Verify & Login' : 'Send OTP'))),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                        onPressed: busy ? null : (sent ? _verify : _send),
+                        child: Text(busy ? 'Please wait...' : (sent ? 'Verify & Login' : 'Send OTP'))),
+                  ),
                   const SizedBox(height: 12),
                   Text(widget.hint, style: const TextStyle(fontSize: 12)),
                 ]),

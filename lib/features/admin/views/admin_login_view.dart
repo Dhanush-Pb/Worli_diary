@@ -10,8 +10,54 @@ class AdminLoginView extends StatefulWidget {
 }
 
 class _S extends State<AdminLoginView> {
-  final e = TextEditingController(), p = TextEditingController();
-  bool busy = false;
+  final phone = TextEditingController(text: '9666666666');
+  final otp = TextEditingController();
+  bool sent = false, busy = false;
+
+  @override
+  void dispose() {
+    phone.dispose();
+    otp.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (phone.text.length != 10) {
+      Get.snackbar('Phone', 'Enter 10 digit number');
+      return;
+    }
+    setState(() => busy = true);
+    await AuthService.sendOtp(
+      phone.text,
+      onSent: () {
+        if (!mounted) return;
+        setState(() {
+          sent = true;
+          busy = false;
+        });
+      },
+      onError: (m) {
+        if (!mounted) return;
+        setState(() => busy = false);
+        Get.snackbar('OTP failed', m);
+      },
+    );
+  }
+
+  Future<void> _verify() async {
+    setState(() => busy = true);
+    try {
+      await AuthService.verifyOtp(otp.text.trim());
+      if (AuthService.role != 'admin') {
+        await AuthService.signOut();
+        Get.snackbar('Not allowed', 'This number is not an admin');
+      }
+    } catch (e) {
+      Get.snackbar('Login failed', '$e', duration: const Duration(seconds: 8));
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: Center(
@@ -22,23 +68,27 @@ class _S extends State<AdminLoginView> {
               const SizedBox(height: 8),
               const Text('Worli Admin', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
               const SizedBox(height: 20),
-              TextField(controller: e, decoration: const InputDecoration(labelText: 'Email')),
-              const SizedBox(height: 10),
-              TextField(controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
-              const SizedBox(height: 16),
+              TextField(
+                controller: phone,
+                enabled: !sent,
+                keyboardType: TextInputType.phone,
+                maxLength: 10,
+                decoration: const InputDecoration(prefixText: '+91  ', labelText: 'Phone number'),
+              ),
+              if (sent)
+                TextField(
+                  controller: otp,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(labelText: 'Enter OTP'),
+                ),
+              const SizedBox(height: 12),
               ElevatedButton(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          setState(() => busy = true);
-                          try {
-                            await AuthService.emailLogin(e.text.trim(), p.text);
-                          } catch (_) {
-                            Get.snackbar('Login failed', 'Check email and password');
-                          }
-                          if (mounted) setState(() => busy = false);
-                        },
-                  child: const Text('Login')),
+                onPressed: busy ? null : (sent ? _verify : _send),
+                child: Text(busy ? 'Please wait...' : (sent ? 'Verify & Login' : 'Send OTP')),
+              ),
+              const SizedBox(height: 12),
+              const Text('Demo admin: 9666666666, OTP 123456', style: TextStyle(fontSize: 12)),
             ]),
           ),
         ),

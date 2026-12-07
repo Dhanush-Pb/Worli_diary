@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "firebase firestore:databases:create \"(default)\" --location=asia-south1": "worli-dairy-app-web"
+  },
+  "targets": {},
+  "etags": {}
+}

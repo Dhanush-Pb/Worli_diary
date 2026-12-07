@@ -1,10 +1,13 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:get/get.dart';
 import '../firebase/firebase_init.dart';
+import 'auth_service.dart';
 
 class Api {
   static Future<Map<String, dynamic>> call(String name, [Map<String, dynamic>? data]) async {
-    final r = await functions.httpsCallable(name).call(data ?? {});
+    final r = await functions
+        .httpsCallable(name)
+        .call({...?data, 'uid': AuthService.uid});
     return Map<String, dynamic>.from((r.data ?? {}) as Map);
   }
 }

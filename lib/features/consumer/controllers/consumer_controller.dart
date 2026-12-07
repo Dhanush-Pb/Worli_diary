@@ -1,121 +1,380 @@
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
-import 'package:razorpay_flutter/razorpay_flutter.dart';
-import '../../../core/models/models.dart';
-import '../../../core/services/api_service.dart';
-import '../../../core/services/ist_time.dart';
+
+import 'package:worli_dairy/core/models/models.dart';
+import 'package:worli_dairy/core/services/ist_time.dart';
 
 class ConsumerController extends GetxController {
-  final db = FirebaseFirestore.instance;
-  final uid = FirebaseAuth.instance.currentUser!.uid;
+  final FirebaseFirestore db = FirebaseFirestore.instance;
+
+  // Demo customer account.
+  // Replace with the authenticated customer's UID when connecting real login.
+  final String uid = 'demo_consumer_001';
+
   final user = <String, dynamic>{}.obs;
   final products = <Product>[].obs;
   final sub = Rxn<Subscription>();
   final txns = <WalletTxn>[].obs;
   final deliveries = <Delivery>[].obs;
   final offers = <Offer>[].obs;
-  final settings = <String, dynamic>{'cutoffHour': 20, 'cutoffMinute': 0}.obs;
-  final _streams = <StreamSubscription>[];
-  late final Razorpay _rz;
+
+  final settings = <String, dynamic>{
+    'cutoffHour': 20,
+    'cutoffMinute': 0,
+  }.obs;
+
+  final isLoading = true.obs;
+  final addingProducts = <String>{}.obs;
+
+  final List<StreamSubscription> _streams = [];
 
   @override
   void onInit() {
     super.onInit();
-    _streams.addAll([
-      db.doc('users/$uid').snapshots().listen((s) => user.assignAll(s.data() ?? {})),
-      db.collection('products').where('active', isEqualTo: true).snapshots().listen(
-          (s) => products.assignAll(s.docs.map((d) => Product.from(d.id, d.data())))),
-      db.doc('subscriptions/$uid').snapshots().listen(
-          (s) => sub.value = s.exists ? Subscription.from(s.data()!) : null),
-      db.collection('wallet_txns').where('uid', isEqualTo: uid).snapshots().listen((s) {
-        final l = s.docs.map((d) => WalletTxn.from(d.data())).toList()
-          ..sort((a, b) => b.ts.compareTo(a.ts));
-        txns.assignAll(l);
+    _listenToFirestore();
+  }
+
+  void _listenToFirestore() {
+    _streams.add(
+      db.collection('products').where('active', isEqualTo: true).snapshots()
+          .listen((snapshot) {
+        products.assignAll(
+          snapshot.docs.map((d) => Product.from(d.id, d.data())).toList(),
+        );
+        isLoading.value = false;
+      }, onError: (_) => isLoading.value = false),
+    );
+
+    _streams.add(
+      db.collection('users').doc(uid).snapshots().listen((snapshot) {
+        user.value = snapshot.data() ?? {};
       }),
-      db.collection('deliveries').where('customerId', isEqualTo: uid).snapshots().listen(
-          (s) => deliveries.assignAll(s.docs.map((d) => Delivery.from(d.id, d.data())))),
-      db.collection('offers').where('active', isEqualTo: true).snapshots().listen(
-          (s) => offers.assignAll(s.docs.map((d) => Offer.from(d.id, d.data())))),
-      db.doc('settings/app').snapshots().listen((s) {
-        if (s.exists) settings.assignAll(s.data()!);
+    );
+
+    _streams.add(
+      db.collection('subscriptions').doc(uid).snapshots().listen((snapshot) {
+        sub.value = snapshot.exists && snapshot.data() != null
+            ? Subscription.from(snapshot.data()!)
+            : null;
       }),
-    ]);
-    _rz = Razorpay()
-      ..on(Razorpay.EVENT_PAYMENT_SUCCESS, _onPaid)
-      ..on(Razorpay.EVENT_PAYMENT_ERROR,
-          (PaymentFailureResponse r) => Get.snackbar('Payment failed', r.message ?? 'Cancelled'));
+    );
+
+    _streams.add(
+      db.collection('wallet_txns')
+          .where('uid', isEqualTo: uid)
+          .snapshots()
+          .listen((snapshot) {
+        final list = snapshot.docs
+            .map((d) => WalletTxn.from(d.data(), id: d.id))
+            .toList();
+
+        list.sort((a, b) =>
+            (b.timestamp ?? DateTime(2000))
+                .compareTo(a.timestamp ?? DateTime(2000)));
+
+        txns.assignAll(list);
+      }),
+    );
+
+    _streams.add(
+      db.collection('deliveries')
+          .where('customerId', isEqualTo: uid)
+          .snapshots()
+          .listen((snapshot) {
+        deliveries.assignAll(
+          snapshot.docs
+              .map((d) => Delivery.from(d.id, d.data()))
+              .toList(),
+        );
+      }),
+    );
+
+    _streams.add(
+      db.collection('offers')
+          .where('active', isEqualTo: true)
+          .snapshots()
+          .listen((snapshot) {
+        offers.assignAll(
+          snapshot.docs.map((d) => Offer.from(d.id, d.data())).toList(),
+        );
+      }),
+    );
+
+    _streams.add(
+      db.collection('settings').doc('app').snapshots().listen((snapshot) {
+        if (snapshot.exists) {
+          settings.assignAll(snapshot.data() ?? {});
+        }
+      }),
+    );
+  }
+
+  double get balance =>
+      (user['walletBalance'] as num?)?.toDouble() ?? 0;
+
+  int get streak => (user['streak'] as num?)?.toInt() ?? 0;
+
+  List<String> get badges =>
+      List<String>.from(user['badges'] ?? []);
+
+  Product? get subscribedProduct {
+    final id = sub.value?.productId;
+    if (id == null) return null;
+
+    for (final product in products) {
+      if (product.id == id) return product;
+    }
+    return null;
+  }
+
+  double get dailyCost {
+    final subscription = sub.value;
+    final product = subscribedProduct;
+
+    if (subscription == null || product == null) return 0;
+
+    return product.price * subscription.qty;
+  }
+
+  bool get isAfterCutoff {
+    final hour = (settings['cutoffHour'] as num?)?.toInt() ?? 20;
+    final minute = (settings['cutoffMinute'] as num?)?.toInt() ?? 0;
+
+    return Ist.isPast(hour, minute);
+  }
+
+  String get cutoffText {
+    final hour = (settings['cutoffHour'] as num?)?.toInt() ?? 20;
+    final minute = (settings['cutoffMinute'] as num?)?.toInt() ?? 0;
+
+    final time = DateTime(2020, 1, 1, hour, minute);
+    return DateFormatHelper.time(time);
+  }
+
+  String get effectiveDate =>
+      isAfterCutoff ? Ist.dayAfter() : Ist.tomorrow();
+
+  String get cutoffNote => isAfterCutoff
+      ? 'Today’s cutoff has passed. Changes apply from ${Ist.pretty(Ist.dayAfter())}.'
+      : 'Changes made before $cutoffText apply from tomorrow.';
+
+  bool get lowBalance => dailyCost > 0 && balance < dailyCost * 2;
+
+  Product? productById(String id) {
+    for (final product in products) {
+      if (product.id == id) return product;
+    }
+    return null;
+  }
+
+  Future<void> addOn(String productId) async {
+    if (addingProducts.contains(productId)) return;
+
+    addingProducts.add(productId);
+
+    try {
+      final product = productById(productId);
+
+      if (product == null || !product.active) {
+        throw Exception('This product is currently unavailable.');
+      }
+
+      await db.collection('add_ons').add({
+        'customerId': uid,
+        'productId': product.id,
+        'productName': product.name,
+        'quantity': 1,
+        'unit': product.unit,
+        'price': product.price,
+        'deliveryDate': effectiveDate,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      Get.snackbar(
+        'Added successfully',
+        '${product.name} added for ${Ist.pretty(effectiveDate)}',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (e) {
+      Get.snackbar(
+        'Unable to add product',
+        e.toString(),
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } finally {
+      addingProducts.remove(productId);
+    }
+  }
+
+  Future<void> saveSubscription({
+    required String productId,
+    required int quantity,
+    required String frequency,
+    List<int> weekdays = const [],
+    String? startDate,
+  }) async {
+    try {
+      await db.collection('subscriptions').doc(uid).set({
+        'customerId': uid,
+        'productId': productId,
+        'qty': quantity,
+        'frequency': frequency,
+        'weekdays': weekdays,
+        'startDate': startDate ?? effectiveDate,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      Get.snackbar('Plan updated', cutoffNote);
+    } catch (e) {
+      Get.snackbar('Error', e.toString());
+    }
+  }
+
+  Future<void> skipTomorrow() async {
+    try {
+      final date = effectiveDate;
+
+      await db.collection('subscription_skips').doc('${uid}_$date').set({
+        'customerId': uid,
+        'date': date,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      Get.snackbar('Delivery skipped', 'Skip request saved for $date');
+    } catch (e) {
+      Get.snackbar('Unable to skip', e.toString());
+    }
+  }
+
+  Future<void> updateQuantity(int quantity) async {
+    if (sub.value == null) return;
+
+    try {
+      await db.collection('subscriptions').doc(uid).update({
+        'qty': quantity,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      Get.snackbar('Quantity updated', cutoffNote);
+    } catch (e) {
+      Get.snackbar('Error', e.toString());
+    }
+  }
+
+  Future<void> pauseSubscription(String from, String to) async {
+    try {
+      await db.collection('subscriptions').doc(uid).update({
+        'pausedFrom': from,
+        'pausedTo': to,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      Get.snackbar('Vacation saved', 'Your plan has been paused.');
+    } catch (e) {
+      Get.snackbar('Error', e.toString());
+    }
+  }
+
+  Future<void> resumeSubscription() async {
+    try {
+      await db.collection('subscriptions').doc(uid).update({
+        'pausedFrom': null,
+        'pausedTo': null,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      Get.snackbar('Plan resumed', 'Your subscription is active again.');
+    } catch (e) {
+      Get.snackbar('Error', e.toString());
+    }
+  }
+
+  // DEMO ONLY: This is not a real payment.
+  // Replace with Razorpay + backend order creation and signature verification.
+  Future<void> recharge(double amount) async {
+    if (amount <= 0) return;
+
+    try {
+      await db.runTransaction((transaction) async {
+        final userRef = db.collection('users').doc(uid);
+        final snapshot = await transaction.get(userRef);
+
+        final current =
+            (snapshot.data()?['walletBalance'] as num?)?.toDouble() ?? 0;
+
+        transaction.set(
+          userRef,
+          {'walletBalance': current + amount},
+          SetOptions(merge: true),
+        );
+
+        final txnRef = db.collection('wallet_txns').doc();
+
+        transaction.set(txnRef, {
+          'uid': uid,
+          'type': 'credit',
+          'amount': amount,
+          'description': 'Demo wallet recharge',
+          'ts': FieldValue.serverTimestamp(),
+        });
+      });
+
+      Get.snackbar('Demo recharge', '₹${amount.toStringAsFixed(0)} credited.');
+    } catch (e) {
+      Get.snackbar('Recharge failed', e.toString());
+    }
+  }
+
+  Future<void> saveProfile(
+    String name,
+    String phone,
+    String address, {
+    String instructions = '',
+  }) async {
+    try {
+      await db.collection('users').doc(uid).set({
+        if (name.trim().isNotEmpty) 'name': name.trim(),
+        if (phone.trim().isNotEmpty) 'phone': phone.trim(),
+        if (address.trim().isNotEmpty) 'address': address.trim(),
+        if (instructions.trim().isNotEmpty)
+          'deliveryInstructions': instructions.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      Get.snackbar('Saved', 'Delivery profile updated.');
+    } catch (e) {
+      Get.snackbar('Error', e.toString());
+    }
+  }
+
+  Future<void> saveDeliveryInstructions(String instructions) async {
+    try {
+      await db.collection('users').doc(uid).set({
+        'deliveryInstructions': instructions,
+      }, SetOptions(merge: true));
+
+      Get.snackbar('Saved', 'Delivery instructions updated.');
+    } catch (e) {
+      Get.snackbar('Error', e.toString());
+    }
   }
 
   @override
   void onClose() {
-    for (final s in _streams) {
-      s.cancel();
+    for (final stream in _streams) {
+      stream.cancel();
     }
-    _rz.clear();
     super.onClose();
   }
+}
 
-  double get balance => ((user['walletBalance'] ?? 0) as num).toDouble();
-  int get streak => ((user['streak'] ?? 0) as num).toInt();
-  List<String> get badges => List<String>.from((user['badges'] ?? []).map((e) => '$e'));
-  Product? productById(String id) => products.firstWhereOrNull((p) => p.id == id);
-
-  double get dailyCost {
-    final s = sub.value;
-    final p = s == null ? null : productById(s.productId);
-    return (s == null || p == null) ? 0 : s.qty * p.price;
+class DateFormatHelper {
+  static String time(DateTime date) {
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$hour:$minute ${date.hour >= 12 ? 'PM' : 'AM'}';
   }
-
-  int get _ch => (settings['cutoffHour'] as num).toInt();
-  int get _cm => (settings['cutoffMinute'] as num).toInt();
-  bool get lowBalance => sub.value != null && balance < dailyCost * 2;
-  bool get pastCutoff => Ist.isPast(_ch, _cm);
-  String get cutoffText =>
-      '${_ch > 12 ? _ch - 12 : _ch}:${_cm.toString().padLeft(2, '0')} ${_ch >= 12 ? 'PM' : 'AM'}';
-  String get cutoffNote => pastCutoff
-      ? 'It is past the $cutoffText cutoff, so changes apply from the day after tomorrow (${Ist.pretty(Ist.dayAfter())}).'
-      : 'Changes made before $cutoffText apply from tomorrow (${Ist.pretty(Ist.tomorrow())}).';
-
-  /// Previews only. The server re-validates every offer.
-  Offer? get bonusOffer => offers.firstWhereOrNull((o) => o.type == 'recharge_bonus');
-  Offer? get firstWeekOffer => offers.firstWhereOrNull((o) => o.type == 'first_week');
-  double bonusFor(double amount) {
-    final o = bonusOffer;
-    return (o != null && amount >= o.minRecharge) ? o.value : 0;
-  }
-
-  Future<void> saveSubscription(String productId, int qty, String freq, List<int> days, String start) =>
-      guarded(() => Api.call('upsertSubscription',
-          {'productId': productId, 'qty': qty, 'frequency': freq, 'weekdays': days, 'startDate': start}));
-  Future<void> skipTomorrow() => guarded(() => Api.call('skipTomorrow'));
-  Future<void> pause(String from, String to) =>
-      guarded(() => Api.call('pauseSubscription', {'from': from, 'to': to}));
-  Future<void> resume() => guarded(() => Api.call('pauseSubscription', {'from': null, 'to': null}));
-  Future<void> changeQty(int q) => guarded(() => Api.call('changeQuantity', {'qty': q}));
-  Future<void> addOn(String productId) =>
-      guarded(() => Api.call('addOnTomorrow', {'productId': productId, 'qty': 1}));
-  Future<void> saveProfile(String name, String address, String instr) => guarded(
-      () => Api.call('saveProfile', {'name': name, 'address': address, 'instructions': instr}),
-      ok: 'Saved');
-
-  Future<void> recharge(double amount) async {
-    try {
-      final o = await Api.call('createRazorpayOrder', {'amount': amount});
-      _rz.open({
-        'key': o['keyId'],
-        'amount': o['amountPaise'],
-        'order_id': o['orderId'],
-        'name': 'Worli Dairy',
-        'prefill': {'contact': user['phone'] ?? ''},
-        'theme': {'color': '#2563A8'},
-      });
-    } catch (e) {
-      Get.snackbar('Could not start payment', '$e');
-    }
-  }
-
-  void _onPaid(PaymentSuccessResponse r) => guarded(() => Api.call('verifyRazorpayPayment',
-      {'orderId': r.orderId, 'paymentId': r.paymentId, 'signature': r.signature}));
 }
