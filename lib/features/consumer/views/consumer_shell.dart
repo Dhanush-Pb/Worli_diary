@@ -5,6 +5,7 @@ import 'package:worli_dairy/core/models/models.dart';
 import 'package:worli_dairy/core/theme/app_colors.dart';
 import 'package:worli_dairy/core/services/ist_time.dart';
 import 'package:worli_dairy/features/consumer/controllers/consumer_controller.dart';
+import 'package:worli_dairy/features/consumer/views/product_details.dart';
 
 class ConsumerShell extends StatefulWidget {
   const ConsumerShell({super.key});
@@ -1020,7 +1021,10 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Get.to(() => ProductDetailView(product: product)),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 13),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1072,7 +1076,9 @@ class _ProductCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  product.unit,
+                  product.imageUrls.length > 1
+                      ? '${product.unit} • ${product.imageUrls.length} photos'
+                      : product.unit,
                   style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 12,
@@ -1128,7 +1134,7 @@ class _ProductCard extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

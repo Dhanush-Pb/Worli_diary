@@ -1,129 +1,110 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Product data copied from https://www.worlidairy.com/shop (checked 7 Dec 2026).
 class SeedData {
   static Future<void> run() async {
     final db = FirebaseFirestore.instance;
     final batch = db.batch();
 
-    // Official Worli Dairy images supplied by you.
-    const img59 =
-        'https://www.worlidairy.com/web/image/product.image/59/image_1024/WhatsApp%20Image%202026-03-23%20at%203.24.56%20PM.webp?unique=9d1f85a';
+    const base = 'https://www.worlidairy.com/web/image';
 
-    const img89 =
-        'https://www.worlidairy.com/web/image/product.image/89/image_1024/2.webp?unique=d406e15';
-
-    const ghee =
-        'https://www.worlidairy.com/web/image/product.product/114/image_1024/A2%20Bilona%20Desi%20Ghee%20400ml?unique=382514f';
+    // ---- Images exactly as used on the shop page ----
+    const ghee114 =
+        '$base/product.product/114/image_1024/A2%20Bilona%20Desi%20Ghee%20400ml?unique=382514f';
+    const ghee59 =
+        '$base/product.image/59/image_1024/WhatsApp%20Image%202026-03-23%20at%203.24.56%20PM.webp?unique=9d1f85a';
 
     const milk251 =
-        'https://www.worlidairy.com/web/image/product.product/251/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%20Subscribe%21%20%281%20L%2C%20Daily%2C%201%20Week%29?unique=faa5622';
-
+        '$base/product.product/251/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%20Subscribe%21%20%281%20L%2C%20Daily%2C%201%20Week%29?unique=faa5622';
     const milk67 =
-        'https://www.worlidairy.com/web/image/product.image/67/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%20Subscribe%21?unique=f395a65';
+        '$base/product.image/67/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%20Subscribe%21?unique=f395a65';
 
-    const img68 =
-        'https://www.worlidairy.com/web/image/product.image/68/image_1024/WEBSITE%20IMAGES%20-%201.webp?unique=f395a65';
+    const trial3_348 =
+        '$base/product.product/348/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%203%20Day%20Trial%20%280.5%20L%29?unique=a3cd520';
+    const trial3_88 =
+        '$base/product.image/88/image_1024/43A6C421-2588-45C7-AF7D-A476B0C47055.webp?unique=7fefec2';
 
-    const paneer =
-        'https://www.worlidairy.com/web/image/product.product/334/image_1024/A2%20Buffalo%20Paneer%20%28200g%29?unique=3b5f431';
+    const paneer334 =
+        '$base/product.product/334/image_1024/A2%20Buffalo%20Paneer%20%28200g%29?unique=3b5f431';
+    const paneer83 =
+        '$base/product.image/83/image_1024/WhatsApp%20Image%202026-05-25%20at%203.54.56%20PM.webp?unique=fe3c91b';
 
-    const img83 =
-        'https://www.worlidairy.com/web/image/product.image/83/image_1024/WhatsApp%20Image%202026-05-25%20at%203.54.56%20PM.webp?unique=fe3c91b';
+    const trial7_351 =
+        '$base/product.product/351/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%207%20Day%20Trial%20%280.5%20L%29?unique=18ee93b';
+    const trial7_90 =
+        '$base/product.image/90/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%203%20Day%20Trial?unique=fc50193';
 
-    const img85 =
-        'https://www.worlidairy.com/web/image/product.image/85/image_1024/WhatsApp%20Image%202026-05-25%20at%203.55.31%20PM.webp?unique=fe3c91b';
-
-    const butter =
-        'https://www.worlidairy.com/web/image/product.product/352/image_1024/A2%20Bilona%20White%20Unsalted%20Butter?unique=c8986e1';
-
+    const butter352 =
+        '$base/product.product/352/image_1024/A2%20Bilona%20White%20Unsalted%20Butter?unique=c8986e1';
     const butter94 =
-        'https://www.worlidairy.com/web/image/product.image/94/image_1024/A2%20Bilona%20White%20Unsalted%20Butter?unique=1636b80';
+        '$base/product.image/94/image_1024/A2%20Bilona%20White%20Unsalted%20Butter?unique=1636b80';
 
-    // Seven products from the official Worli Dairy catalogue.
+    // ---- The 6 products currently listed on /shop ----
     final products = <Map<String, dynamic>>[
       {
         'id': 'a2_ghee_400',
-        'name': 'A2 Bilona Desi Ghee',
-        'description': 'A2 Bilona Desi Ghee from Worli Dairy.',
+        'name': 'A2 Bilona Desi Ghee 400ml',
         'unit': '400 ml',
         'price': 840,
         'category': 'ghee',
-        'imageUrl': ghee,
-        'imageUrls': [ghee],
+        'imageUrl': ghee114,
+        'imageUrls': [ghee114, ghee59],
         'purchaseType': 'one_time',
         'active': true,
       },
       {
         'id': 'a2_milk',
-        'name': 'Farm Fresh Desi A2 Milk',
-        'description': 'Fresh A2 milk delivered to your doorstep.',
-        'unit': '500 ml',
+        'name': 'Farm Fresh Desi A2 Milk - Subscribe!',
+        'unit': '1 L',
         'price': 60,
         'category': 'milk',
-        'imageUrl': milk67,
-        'imageUrls': [milk67, milk251, img68],
+        'imageUrl': milk251,
+        'imageUrls': [milk251, milk67],
         'purchaseType': 'subscription',
         'subscriptionAllowed': true,
         'active': true,
       },
       {
         'id': 'a2_milk_trial_3',
-        'name': 'Farm Fresh A2 Milk - 3 Day Trial',
-        'description': 'Try Worli Dairy A2 milk with a 3-day trial.',
-        'unit': 'Trial pack',
+        'name': 'Farm Fresh Desi A2 Milk - 3 Day Trial',
+        'unit': '0.5 L',
         'price': 99,
         'category': 'trial',
-        'imageUrl': img59,
-        'imageUrls': [img59, img89],
+        'imageUrl': trial3_348,
+        'imageUrls': [trial3_348, trial3_88],
         'purchaseType': 'one_time',
         'active': true,
       },
       {
         'id': 'a2_paneer_200',
         'name': 'A2 Buffalo Paneer',
-        'description': 'Fresh A2 Buffalo Paneer.',
         'unit': '200 g',
         'price': 150,
         'category': 'paneer',
-        'imageUrl': paneer,
-        'imageUrls': [paneer],
+        'imageUrl': paneer334,
+        'imageUrls': [paneer334, paneer83],
         'purchaseType': 'one_time',
         'active': true,
       },
       {
         'id': 'a2_milk_trial_7',
-        'name': 'Farm Fresh A2 Milk - 7 Day Trial',
-        'description': 'Try Worli Dairy A2 milk with a 7-day trial.',
-        'unit': 'Trial pack',
+        'name': 'Farm Fresh Desi A2 Milk - 7 Day Trial',
+        'unit': '0.5 L',
         'price': 299,
         'category': 'trial',
-        'imageUrl': img83,
-        'imageUrls': [img83, img85],
+        'imageUrl': trial7_351,
+        'imageUrls': [trial7_351, trial7_90],
         'purchaseType': 'one_time',
         'active': true,
       },
       {
         'id': 'a2_white_butter',
         'name': 'A2 Bilona White Unsalted Butter',
-        'description': 'A2 Bilona White Unsalted Butter.',
         'unit': '100 g',
         'price': 150,
         'category': 'butter',
-        'imageUrl': butter,
-        'imageUrls': [butter, butter94],
-        'purchaseType': 'one_time',
-        'active': true,
-      },
-      {
-        'id': 'perfect_dairy_bundle',
-        'name': 'The Perfect Dairy Bundle',
-        'description': 'Worli Dairy special dairy bundle.',
-        'unit': '1 bundle',
-        'price': 299,
-        'category': 'bundle',
-        'imageUrl': img68,
-        'imageUrls': [img68, img89],
+        'imageUrl': butter352,
+        'imageUrls': [butter352, butter94],
         'purchaseType': 'one_time',
         'active': true,
       },
@@ -132,41 +113,42 @@ class SeedData {
     for (final product in products) {
       final id = product['id'] as String;
       final data = Map<String, dynamic>.from(product)..remove('id');
-
-      batch.set(
-        db.doc('products/$id'),
-        data,
-        SetOptions(merge: true),
-      );
+      // No merge: replaces old wrong names/images from the previous seed.
+      batch.set(db.doc('products/$id'), data);
     }
 
-    // Save every supplied image in a separate gallery collection.
+    // The bundle is not on the official shop, so remove it from Firestore.
+    batch.delete(db.doc('products/perfect_dairy_bundle'));
+
+    // ---- Image gallery (only images that appear on /shop) ----
     final gallery = <Map<String, String>>[
-      {'id': 'image_59', 'imageUrl': img59},
-      {'id': 'image_89', 'imageUrl': img89},
-      {'id': 'image_114', 'imageUrl': ghee},
+      {'id': 'image_114', 'imageUrl': ghee114},
+      {'id': 'image_59', 'imageUrl': ghee59},
       {'id': 'image_251', 'imageUrl': milk251},
       {'id': 'image_67', 'imageUrl': milk67},
-      {'id': 'image_68', 'imageUrl': img68},
-      {'id': 'image_334', 'imageUrl': paneer},
-      {'id': 'image_83', 'imageUrl': img83},
-      {'id': 'image_85', 'imageUrl': img85},
-      {'id': 'image_352', 'imageUrl': butter},
+      {'id': 'image_348', 'imageUrl': trial3_348},
+      {'id': 'image_88', 'imageUrl': trial3_88},
+      {'id': 'image_334', 'imageUrl': paneer334},
+      {'id': 'image_83', 'imageUrl': paneer83},
+      {'id': 'image_351', 'imageUrl': trial7_351},
+      {'id': 'image_90', 'imageUrl': trial7_90},
+      {'id': 'image_352', 'imageUrl': butter352},
       {'id': 'image_94', 'imageUrl': butter94},
     ];
 
     for (final image in gallery) {
       batch.set(
         db.doc('product_gallery/${image['id']}'),
-        {
-          'imageUrl': image['imageUrl'],
-          'active': true,
-        },
+        {'imageUrl': image['imageUrl'], 'active': true},
         SetOptions(merge: true),
       );
     }
+    // Old gallery entries not used on the shop.
+    for (final old in ['image_68', 'image_85', 'image_89']) {
+      batch.delete(db.doc('product_gallery/$old'));
+    }
 
-    // First-week offer
+    // ---- Offers ----
     batch.set(
       db.doc('offers/first_week'),
       {
@@ -184,7 +166,6 @@ class SeedData {
       SetOptions(merge: true),
     );
 
-    // Recharge bonus
     batch.set(
       db.doc('offers/recharge_bonus'),
       {
@@ -202,7 +183,7 @@ class SeedData {
       SetOptions(merge: true),
     );
 
-    // Application settings
+    // ---- Settings ----
     batch.set(
       db.doc('settings/app'),
       {
