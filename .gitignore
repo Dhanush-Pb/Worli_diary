@@ -18,3 +18,14 @@ key.properties
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+
+# Flutter / Dart generated files
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+
+# IDE
+.idea/
