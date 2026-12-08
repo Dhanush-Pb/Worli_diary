@@ -35,6 +35,16 @@ class _ConsumerShellState extends State<ConsumerShell> {
   }
 
   @override
+  void dispose() {
+    // Logging out closes this screen. Delete the controller so the NEXT customer who logs
+    // in on this phone never sees the previous customer's data.
+    if (Get.isRegistered<ConsumerController>()) {
+      Get.delete<ConsumerController>(force: true);
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,

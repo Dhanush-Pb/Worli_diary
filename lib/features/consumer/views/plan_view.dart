@@ -4,9 +4,8 @@ import 'package:worli_dairy/core/models/models.dart';
 import 'package:worli_dairy/core/services/ist_time.dart';
 import 'package:worli_dairy/core/theme/app_colors.dart';
 import 'package:worli_dairy/features/consumer/controllers/consumer_controller.dart';
+import 'package:worli_dairy/features/consumer/views/consumer_actions.dart';
 import 'package:worli_dairy/features/consumer/views/widget.dart';
-
-
 
 class PlanView extends GetView<ConsumerController> {
   const PlanView({super.key});
@@ -55,6 +54,9 @@ class PlanView extends GetView<ConsumerController> {
   }
 }
 
+// =====================================================================
+// Create a subscription
+// =====================================================================
 class _SubscriptionForm extends StatefulWidget {
   final ConsumerController controller;
 
@@ -68,165 +70,240 @@ class _SubscriptionFormState extends State<_SubscriptionForm> {
   String? productId;
   int qty = 1;
   String frequency = 'daily';
-  DateTime startDate = Ist.now().add(const Duration(days: 1));
+  DateTime? picked; // null = first available date
   final weekdays = <int>{};
+
+  String _startKey(ConsumerController c) {
+    final k = picked == null ? c.effectiveDate : Ist.key(picked!);
+    // never earlier than the first date a change can apply to (cutoff rule)
+    return k.compareTo(c.effectiveDate) < 0 ? c.effectiveDate : k;
+  }
+
+  String? _firstDelivery(String start) {
+    for (var i = 0; i < 14; i++) {
+      final d = Ist.addDays(start, i);
+      if (ConsumerController.scheduleMatches(frequency, weekdays.toList(), start, d)) {
+        return d;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
 
-    return Container(
-      margin: const EdgeInsets.only(top: 18),
-      padding: const EdgeInsets.all(18),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Start a subscription',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w900,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 18),
+    return Obx(() {
+      final list = c.subscribableProducts;
+      final product = list.firstWhereOrNull((p) => p.id == productId);
+      final start = _startKey(c);
+      final first = _firstDelivery(start);
+      final needsWeekdays = frequency == 'weekdays' && weekdays.isEmpty;
+      final canStart = product != null && !needsWeekdays && c.hasAddress && first != null;
 
-          const Text('Select product'),
-          const SizedBox(height: 8),
-
-          DropdownButtonFormField<String>(
-            value: productId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              hintText: 'Choose dairy product',
-            ),
-            items: c.products.map((p) {
-              return DropdownMenuItem(
-                value: p.id,
-                child: Text('${p.name} • ₹${p.price}'),
-              );
-            }).toList(),
-            onChanged: (v) => setState(() => productId = v),
-          ),
-
-          const SizedBox(height: 18),
-          const Text('Quantity'),
-          const SizedBox(height: 8),
-
-          Row(
-            children: [
-              IconButton.filledTonal(
-                onPressed: qty > 1 ? () => setState(() => qty--) : null,
-                icon: const Icon(Icons.remove),
+      return Container(
+        margin: const EdgeInsets.only(top: 18),
+        padding: const EdgeInsets.all(18),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Start a subscription',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+                color: AppColors.ink,
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Text(
-                  '$qty',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
+            ),
+            const SizedBox(height: 18),
+            const Text('Select product'),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: product?.id,
+              isExpanded: true,
+              decoration: const InputDecoration(hintText: 'Choose dairy product'),
+              items: list.map((p) {
+                return DropdownMenuItem(
+                  value: p.id,
+                  child: Text('${p.name} (${p.unit}) • ₹${p.price.toStringAsFixed(0)}'),
+                );
+              }).toList(),
+              onChanged: (v) => setState(() => productId = v),
+            ),
+            const SizedBox(height: 18),
+            const Text('Quantity'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                IconButton.filledTonal(
+                  onPressed: qty > 1 ? () => setState(() => qty--) : null,
+                  icon: const Icon(Icons.remove),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Text(
+                    '$qty',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                   ),
                 ),
-              ),
-              IconButton.filledTonal(
-                onPressed: () => setState(() => qty++),
-                icon: const Icon(Icons.add),
+                IconButton.filledTonal(
+                  onPressed: qty < 10 ? () => setState(() => qty++) : null,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            const Text('Delivery frequency'),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: frequency,
+              decoration: const InputDecoration(),
+              items: const [
+                DropdownMenuItem(value: 'daily', child: Text('Every day')),
+                DropdownMenuItem(value: 'alternate', child: Text('Alternate days')),
+                DropdownMenuItem(value: 'weekdays', child: Text('Selected weekdays')),
+              ],
+              onChanged: (v) => setState(() => frequency = v ?? 'daily'),
+            ),
+            if (frequency == 'weekdays') ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 7,
+                children: List.generate(7, (i) {
+                  final day = i + 1;
+                  final selected = weekdays.contains(day);
+                  return FilterChip(
+                    label: Text(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]),
+                    selected: selected,
+                    onSelected: (v) {
+                      setState(() {
+                        v ? weekdays.add(day) : weekdays.remove(day);
+                      });
+                    },
+                  );
+                }),
               ),
             ],
-          ),
-
-          const SizedBox(height: 18),
-          const Text('Delivery frequency'),
-          const SizedBox(height: 8),
-
-          DropdownButtonFormField<String>(
-            value: frequency,
-            decoration: const InputDecoration(),
-            items: const [
-              DropdownMenuItem(value: 'daily', child: Text('Every day')),
-              DropdownMenuItem(
-                value: 'alternate',
-                child: Text('Alternate days'),
-              ),
-              DropdownMenuItem(
-                value: 'weekdays',
-                child: Text('Selected weekdays'),
-              ),
-            ],
-            onChanged: (v) {
-              setState(() {
-                frequency = v ?? 'daily';
-              });
-            },
-          ),
-
-          if (frequency == 'weekdays') ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 7,
-              children: List.generate(7, (i) {
-                final day = i + 1;
-                final selected = weekdays.contains(day);
-                return FilterChip(
-                  label: Text(
-                    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
-                  ),
-                  selected: selected,
-                  onSelected: (v) {
-                    setState(() {
-                      v ? weekdays.add(day) : weekdays.remove(day);
-                    });
-                  },
+            const SizedBox(height: 18),
+            const Text('Start date'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final firstDate = Ist.localDate(c.effectiveDate);
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: Ist.localDate(start),
+                  firstDate: firstDate,
+                  lastDate: firstDate.add(const Duration(days: 365)),
                 );
-              }),
+                if (date != null) setState(() => picked = date);
+              },
+              icon: const Icon(Icons.calendar_today_rounded),
+              label: Text(Ist.pretty(start)),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              c.isAfterCutoff
+                  ? 'The ${c.cutoffText} cutoff has passed, so the earliest start is ${Ist.pretty(c.dayAfterKey)}.'
+                  : 'The earliest start is tomorrow (order before ${c.cutoffText}).',
+              style: const TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+            if (product != null) ..._summary(c, product, start, first),
+            if (!c.hasAddress) ...[
+              const SizedBox(height: 12),
+              const Notice(
+                text: 'Add your delivery address in the Delivery profile below, then start your plan.',
+                color: AppColors.danger,
+                icon: Icons.location_off_outlined,
+              ),
+            ],
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: !canStart
+                    ? null
+                    : () => c.saveSubscription(
+                          productId: product!.id,
+                          quantity: qty,
+                          frequency: frequency,
+                          weekdays: weekdays.toList()..sort(),
+                          startDate: start,
+                        ),
+                child: const Text('Start subscription'),
+              ),
             ),
           ],
+        ),
+      );
+    });
+  }
 
-          const SizedBox(height: 18),
-          const Text('Start date'),
-          const SizedBox(height: 8),
-
-          OutlinedButton.icon(
-            onPressed: () async {
-              final date = await showDatePicker(
-                context: context,
-                initialDate: startDate,
-                firstDate: Ist.now().add(const Duration(days: 1)),
-                lastDate: Ist.now().add(
-                  const Duration(days: 365),
-                ),
-              );
-              if (date != null) setState(() => startDate = date);
-            },
-            icon: const Icon(Icons.calendar_today_rounded),
-            label: Text(Ist.key(startDate)),
-          ),
-
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: productId == null ||
-                      (frequency == 'weekdays' && weekdays.isEmpty)
-                  ? null
-                  : () => c.saveSubscription(
-                        productId: productId!,
-                        quantity: qty,
-                        frequency: frequency,
-                        weekdays: weekdays.toList()..sort(),
-                        startDate: Ist.key(startDate),
-                      ),
-              child: const Text('Start subscription'),
-            ),
-          ),
-        ],
-      ),
+  /// Price, first delivery, offer saving and wallet check, shown BEFORE the customer commits.
+  List<Widget> _summary(ConsumerController c, Product p, String start, String? first) {
+    final cost = p.price * qty;
+    final days = weekdays.toList();
+    final nWeek = c.deliveriesInFirstWeek(frequency: frequency, weekdays: days, startDate: start);
+    final saving = c.estimateFirstWeekSaving(
+      product: p,
+      qty: qty,
+      frequency: frequency,
+      weekdays: days,
+      startDate: start,
     );
+    final covers = cost <= 0 ? 0 : (c.balance / cost).floor();
+    return [
+      const SizedBox(height: 16),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.primaryLight,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('₹${cost.toStringAsFixed(0)} per delivery',
+                style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+            const SizedBox(height: 4),
+            Text(first == null ? 'Pick at least one weekday.' : 'First delivery: ${Ist.pretty(first)}',
+                style: const TextStyle(fontSize: 12)),
+            Text('$nWeek ${nWeek == 1 ? 'delivery' : 'deliveries'} in the first 7 days',
+                style: const TextStyle(fontSize: 12)),
+            if (saving > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Offer: ${c.firstWeekOffer?.title ?? 'First week offer'} — you save about ₹${saving.toStringAsFixed(0)}',
+                style: const TextStyle(color: AppColors.grass, fontWeight: FontWeight.w900),
+              ),
+              const Text(
+                'The exact saving is calculated when we deliver and shown on your wallet statement.',
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              covers >= 2
+                  ? 'Your wallet (₹${c.balance.toStringAsFixed(0)}) covers about $covers deliveries.'
+                  : 'Your wallet (₹${c.balance.toStringAsFixed(0)}) covers less than 2 deliveries. Recharge from the Wallet tab.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: covers >= 2 ? AppColors.muted : AppColors.danger,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 }
 
+// =====================================================================
+// Manage an existing subscription
+// =====================================================================
 class _ManageSubscription extends StatelessWidget {
   final ConsumerController controller;
   final Subscription subscription;
@@ -238,104 +315,109 @@ class _ManageSubscription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final product = controller.productById(subscription.productId);
+    return Obx(() {
+      final c = controller;
+      final s = c.sub.value ?? subscription;
+      final product = c.productById(s.productId);
+      final pause = c.pauseLabel;
+      final next = c.nextDeliveryDate;
 
-    return Container(
-      margin: const EdgeInsets.only(top: 18),
-      padding: const EdgeInsets.all(18),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
+      return Container(
+        margin: const EdgeInsets.only(top: 18),
+        padding: const EdgeInsets.all(18),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Active subscription',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+                Pill(
+                  text: pause ?? 'ACTIVE',
+                  color: pause != null ? AppColors.warning : AppColors.grass,
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(
+              product?.name ?? 'Dairy product',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Quantity: ${s.qty}'),
+            Text('Frequency: ${_frequencyLabel(s)}'),
+            Text('Start date: ${Ist.pretty(s.startDate)}'),
+            if (product != null)
+              Text('Cost per delivery: ₹${(product.price * s.qty).toStringAsFixed(0)}'),
+            Text(next == null ? 'Next delivery: none planned' : 'Next delivery: ${Ist.pretty(next)}',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            if (pause != null && (s.pausedFrom ?? '').isNotEmpty && (s.pausedTo ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'Active subscription',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.ink,
+                  'Paused ${Ist.pretty(s.pausedFrom!)} to ${Ist.pretty(s.pausedTo!)}',
+                  style: const TextStyle(
+                    color: AppColors.warning,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-              Pill(
-                text: subscription.pausedFrom != null ? 'PAUSED' : 'ACTIVE',
-                color: subscription.pausedFrom != null
-                    ? AppColors.warning
-                    : AppColors.grass,
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            product?.name ?? 'Dairy product',
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text('Quantity: ${subscription.qty}'),
-          Text('Frequency: ${_frequencyLabel(subscription)}'),
-          Text('Start date: ${Ist.pretty(subscription.startDate)}'),
-          if (product != null)
-            Text(
-              'Cost per delivery: ₹${(product.price * subscription.qty).toStringAsFixed(0)}',
-            ),
-          if (subscription.pausedFrom != null && subscription.pausedTo != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Paused ${Ist.pretty(subscription.pausedFrom!)} to ${Ist.pretty(subscription.pausedTo!)}',
-                style: const TextStyle(
-                  color: AppColors.warning,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          const Divider(height: 28),
-
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              Icons.skip_next_rounded,
-              color: AppColors.primary,
-            ),
-            title: const Text('Skip tomorrow'),
-            subtitle: const Text('Skip your next scheduled delivery'),
-            onTap: () => controller.skipTomorrow(),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              Icons.pause_circle_outline_rounded,
-              color: AppColors.warning,
-            ),
-            title: const Text('Pause subscription'),
-            subtitle: const Text('Pause your delivery temporarily'),
-            onTap: () => _pickPauseDates(context),
-          ),
-          if (subscription.pausedFrom != null)
+            const Divider(height: 28),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(
-                Icons.play_circle_outline_rounded,
-                color: AppColors.grass,
-              ),
-              title: const Text('Resume subscription'),
-              onTap: () => controller.resumeSubscription(),
+              leading: const Icon(Icons.skip_next_rounded, color: AppColors.primary),
+              title: const Text('Skip tomorrow'),
+              subtitle: Text(c.isAfterCutoff
+                  ? 'Locked for tomorrow. Skips apply from ${Ist.pretty(c.dayAfterKey)}'
+                  : 'Skip your next scheduled delivery'),
+              onTap: ConsumerActions.skip,
             ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.edit_outlined),
-            title: const Text('Change quantity'),
-            onTap: () => _changeQuantity(context),
-          ),
-        ],
-      ),
-    );
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.pause_circle_outline_rounded, color: AppColors.warning),
+              title: const Text('Pause for a vacation'),
+              subtitle: const Text('Pick a date range. Your streak is kept.'),
+              onTap: () => _pickPauseDates(context),
+            ),
+            if (pause != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.play_circle_outline_rounded, color: AppColors.grass),
+                title: const Text('Resume subscription'),
+                subtitle: Text('Restarts from ${Ist.pretty(c.effectiveDate)}'),
+                onTap: () async {
+                  final ok = await ConsumerActions.confirm(
+                    title: 'Resume deliveries?',
+                    message: 'Deliveries restart from ${Ist.pretty(c.effectiveDate)}.',
+                    confirmText: 'Resume',
+                  );
+                  if (ok) c.resumeSubscription();
+                },
+              ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Change quantity'),
+              subtitle: Text('New quantity applies from ${Ist.pretty(c.effectiveDate)}'),
+              onTap: () => _changeQuantity(context, s, product),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   static String _frequencyLabel(Subscription s) {
@@ -352,57 +434,69 @@ class _ManageSubscription extends StatelessWidget {
   }
 
   Future<void> _pickPauseDates(BuildContext context) async {
-    final from = await showDatePicker(
+    final first = Ist.localDate(controller.effectiveDate);
+    final range = await showDateRangePicker(
       context: context,
-      firstDate: Ist.now().add(const Duration(days: 1)),
-      lastDate: Ist.now().add(const Duration(days: 365)),
-      initialDate: Ist.now().add(const Duration(days: 1)),
-      helpText: 'Pause from',
+      firstDate: first,
+      lastDate: first.add(const Duration(days: 365)),
+      helpText: 'Pause deliveries',
+      saveText: 'Next',
     );
+    if (range == null) return;
 
-    if (from == null || !context.mounted) return;
-
-    final to = await showDatePicker(
-      context: context,
-      firstDate: from,
-      lastDate: from.add(const Duration(days: 90)),
-      initialDate: from.add(const Duration(days: 2)),
-      helpText: 'Pause until',
+    final from = Ist.key(range.start);
+    final to = Ist.key(range.end);
+    if (Ist.daysBetween(from, to) > 90) {
+      Get.snackbar('Too long', 'You can pause for up to 90 days at a time.');
+      return;
+    }
+    final ok = await ConsumerActions.confirm(
+      title: 'Pause deliveries?',
+      message: 'No deliveries and no charges from ${Ist.pretty(from)} to ${Ist.pretty(to)}.\n\n'
+          'Deliveries restart on ${Ist.pretty(Ist.addDays(to, 1))}. Your streak is kept.',
+      confirmText: 'Pause',
     );
-
-    if (to == null) return;
-
-    controller.pauseSubscription(Ist.key(from), Ist.key(to));
+    if (ok) controller.pauseSubscription(from, to);
   }
 
-  Future<void> _changeQuantity(BuildContext context) async {
+  Future<void> _changeQuantity(BuildContext context, Subscription s, Product? product) async {
     final result = await showDialog<int>(
       context: context,
       builder: (context) {
-        int value = subscription.qty;
+        int value = s.qty;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
               title: const Text('Change quantity'),
-              content: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    onPressed: value > 1
-                        ? () => setDialogState(() => value--)
-                        : null,
-                    icon: const Icon(Icons.remove),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        onPressed: value > 1 ? () => setDialogState(() => value--) : null,
+                        icon: const Icon(Icons.remove),
+                      ),
+                      Text(
+                        '$value',
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        onPressed: value < 10 ? () => setDialogState(() => value++) : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
                   ),
+                  if (product != null)
+                    Text('₹${(product.price * value).toStringAsFixed(0)} per delivery',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
                   Text(
-                    '$value',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => setDialogState(() => value++),
-                    icon: const Icon(Icons.add),
+                    'Applies from ${Ist.pretty(controller.effectiveDate)}.'
+                    '${controller.isAfterCutoff ? '\nThe ${controller.cutoffText} cutoff has passed, so tomorrow stays as it is.' : ''}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
                   ),
                 ],
               ),
@@ -412,7 +506,7 @@ class _ManageSubscription extends StatelessWidget {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: () => Navigator.pop(context, value),
+                  onPressed: value == s.qty ? null : () => Navigator.pop(context, value),
                   child: const Text('Save'),
                 ),
               ],
@@ -426,6 +520,9 @@ class _ManageSubscription extends StatelessWidget {
   }
 }
 
+// =====================================================================
+// Delivery profile (address, phone, delivery instructions)
+// =====================================================================
 class _ProfileForm extends StatefulWidget {
   const _ProfileForm();
 
@@ -440,6 +537,13 @@ class _ProfileFormState extends State<_ProfileForm> {
   final instructions = TextEditingController();
   late final Worker _worker;
   bool _filled = false;
+
+  static const _quick = [
+    'Ring the bell',
+    'Do not ring the bell',
+    'Leave at the door',
+    'Hang the bag on the gate',
+  ];
 
   void _prefill(Map<String, dynamic> u) {
     if (_filled || u.isEmpty) return;
@@ -468,6 +572,12 @@ class _ProfileFormState extends State<_ProfileForm> {
     super.dispose();
   }
 
+  void _addQuick(String text) {
+    final t = instructions.text.trim();
+    if (t.toLowerCase().contains(text.toLowerCase())) return;
+    setState(() => instructions.text = t.isEmpty ? text : '$t, $text');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -485,9 +595,10 @@ class _ProfileFormState extends State<_ProfileForm> {
           const SizedBox(height: 12),
           TextField(
             controller: phone,
+            readOnly: true, // the phone number is the login, it cannot be edited here
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(
-              labelText: 'Phone number',
+              labelText: 'Phone number (login)',
               prefixIcon: Icon(Icons.phone_outlined),
             ),
           ),
@@ -509,19 +620,35 @@ class _ProfileFormState extends State<_ProfileForm> {
               prefixIcon: Icon(Icons.notes_rounded),
             ),
           ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final q in _quick)
+                  ActionChip(label: Text(q, style: const TextStyle(fontSize: 12)), onPressed: () => _addQuick(q)),
+              ],
+            ),
+          ),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-            onPressed: () {
-              Get.find<ConsumerController>().saveProfile(
-                name.text,
-                phone.text,
-                address.text,
-                instructions: instructions.text,
-              );
-            },
-            child: const Text('Save profile'),
+              onPressed: () {
+                if (address.text.trim().isEmpty) {
+                  Get.snackbar('Address needed', 'Please enter your delivery address.');
+                  return;
+                }
+                Get.find<ConsumerController>().saveProfile(
+                  name.text,
+                  phone.text,
+                  address.text,
+                  instructions: instructions.text,
+                );
+              },
+              child: const Text('Save profile'),
             ),
           ),
         ],

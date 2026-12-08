@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:worli_dairy/core/models/models.dart';
 import 'package:worli_dairy/core/services/ist_time.dart';
 import 'package:worli_dairy/core/theme/app_colors.dart';
 import 'package:worli_dairy/features/consumer/controllers/consumer_controller.dart';
+import 'package:worli_dairy/features/consumer/views/complaint_view.dart';
 import 'package:worli_dairy/features/consumer/views/widget.dart';
 
 class CalendarView extends StatefulWidget {
@@ -47,12 +49,95 @@ class _CalendarViewState extends State<CalendarView> {
         'pending': 'Scheduled',
       }[s] ?? s;
 
+  String _reasonText(String? r) {
+    if (r == null || r.isEmpty) return '';
+    if (r == 'missed_delivery_window') return 'missed delivery window';
+    return r.replaceAll('_', ' ');
+  }
+
+  /// Bottom sheet with the details of one day.
+  void _showDay(String key) {
+    final status = controller.dayStatus(key);
+    final lines = controller.orderLines(key);
+    final docs = controller.deliveriesOn(key);
+    final doc = docs.isEmpty ? null : docs.first;
+    final reason = _reasonText(docs.firstWhereOrNull((d) => (d.reason ?? '').isNotEmpty)?.reason);
+    final canReport = status == 'delivered' || status == 'not_delivered';
+
+    Get.bottomSheet(
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(22),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(Ist.pretty(key),
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.ink)),
+                  ),
+                  if (status != null) Pill(text: _label(status).toUpperCase(), color: _color(status)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (status == null)
+                const Text('No delivery on this day.', style: TextStyle(color: AppColors.muted))
+              else if (status == 'skipped')
+                const Text('You skipped this delivery. You are not charged.')
+              else if (status == 'paused')
+                const Text('Your subscription is paused on this day. You are not charged.')
+              else ...[
+                for (final l in lines)
+                  Text(l, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                if (status == 'not_delivered')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      reason.isEmpty
+                          ? 'Not delivered. You are not charged.'
+                          : 'Not delivered: $reason. You are not charged.',
+                      style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                if (status == 'pending')
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Arrives between 5 and 7 AM.',
+                        style: TextStyle(color: AppColors.muted)),
+                  ),
+              ],
+              if (canReport) ...[
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Get.back();
+                    Get.to(() => ComplaintView(delivery: doc));
+                  },
+                  icon: const Icon(Icons.report_gmailerrorred_outlined),
+                  label: const Text('Report a problem'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
       final days = DateTime(_month.year, _month.month + 1, 0).day;
       final offset = _month.weekday - 1;
-      final today = Ist.today();
+      final today = controller.todayKey;
 
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 25),
@@ -62,7 +147,8 @@ class _CalendarViewState extends State<CalendarView> {
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink),
           ),
           const SizedBox(height: 6),
-          const Text('Delivered, skipped or not delivered', style: TextStyle(color: AppColors.muted)),
+          const Text('Delivered, skipped or not delivered. Tap a day for details.',
+              style: TextStyle(color: AppColors.muted)),
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(18),
@@ -120,18 +206,22 @@ class _CalendarViewState extends State<CalendarView> {
                     final status = controller.dayStatus(key);
                     final filled = status != null;
 
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: _color(status),
-                        borderRadius: BorderRadius.circular(11),
-                        border: key == today ? Border.all(color: AppColors.ink, width: 2) : null,
-                      ),
-                      child: Center(
-                        child: Text(
-                          '$day',
-                          style: TextStyle(
-                            color: filled ? Colors.white : AppColors.ink,
-                            fontWeight: FontWeight.w800,
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => _showDay(key),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: _color(status),
+                          borderRadius: BorderRadius.circular(11),
+                          border: key == today ? Border.all(color: AppColors.ink, width: 2) : null,
+                        ),
+                        child: Center(
+                          child: Text(
+                            '$day',
+                            style: TextStyle(
+                              color: filled ? Colors.white : AppColors.ink,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -157,27 +247,35 @@ class _CalendarViewState extends State<CalendarView> {
               message: 'Your delivery records will appear here.',
             )
           else
-            ...controller.deliveries.take(30).map((d) {
-              final color = _color(d.status);
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: color.withOpacity(.12),
-                    child: Icon(Icons.local_shipping_outlined, color: color),
-                  ),
-                  title: Text(Ist.pretty(d.date), style: const TextStyle(fontWeight: FontWeight.w900)),
-                  subtitle: Text(
-                    d.status == 'not_delivered' && (d.reason ?? '').isNotEmpty
-                        ? '${d.units} units • ${d.reason!.replaceAll('_', ' ')}'
-                        : '${d.units} units',
-                  ),
-                  trailing: Pill(text: _label(d.status).toUpperCase(), color: color),
-                ),
-              );
-            }),
+            ...controller.deliveries
+                .where((d) => d.status != 'pending' || d.date.compareTo(today) >= 0)
+                .take(30)
+                .map(_deliveryTile),
         ],
       );
     });
+  }
+
+  Widget _deliveryTile(Delivery d) {
+    final color = _color(d.status);
+    final what = d.items.isNotEmpty
+        ? d.items.map((i) => '${i['qty'] ?? i['quantity'] ?? 1} × ${i['name'] ?? 'Item'}').join(', ')
+        : '${d.quantity} × ${d.productName}';
+    final reason = _reasonText(d.reason);
+    return Card(
+      child: ListTile(
+        onTap: () => _showDay(d.date),
+        leading: CircleAvatar(
+          backgroundColor: color.withOpacity(.12),
+          child: Icon(Icons.local_shipping_outlined, color: color),
+        ),
+        title: Text(Ist.pretty(d.date), style: const TextStyle(fontWeight: FontWeight.w900)),
+        subtitle: Text(
+          d.status == 'not_delivered' && reason.isNotEmpty ? '$what • $reason' : what,
+        ),
+        trailing: Pill(text: _label(d.status).toUpperCase(), color: color),
+      ),
+    );
   }
 }
 

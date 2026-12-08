@@ -3,7 +3,9 @@ import 'package:get/get.dart';
 
 import 'package:worli_dairy/core/models/models.dart';
 import 'package:worli_dairy/core/theme/app_colors.dart';
+import 'package:worli_dairy/core/services/ist_time.dart';
 import 'package:worli_dairy/features/consumer/controllers/consumer_controller.dart';
+import 'package:worli_dairy/features/consumer/views/consumer_actions.dart';
 
 /// Full product page: swipeable image gallery + all product details.
 class ProductDetailView extends StatefulWidget {
@@ -129,7 +131,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     child: ElevatedButton(
                       onPressed: adding || !p.active
                           ? null
-                          : () => c.addOn(p.id),
+                          : () => ConsumerActions.addOn(p),
                       child: adding
                           ? const SizedBox(
                               height: 20,
@@ -139,7 +141,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Add for tomorrow'),
+                          : Text('Add for ${Ist.pretty(c.effectiveDate)}'),
                     ),
                   );
                 }),

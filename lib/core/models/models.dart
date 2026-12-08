@@ -41,6 +41,9 @@ class Product {
     this.purchaseType = 'both',
   });
 
+  /// Products that can be put on a recurring plan (everything except one-time items).
+  bool get canSubscribe => purchaseType != 'one_time';
+
   factory Product.from(String id, Map<String, dynamic> data) {
     return Product(
       id: id,
