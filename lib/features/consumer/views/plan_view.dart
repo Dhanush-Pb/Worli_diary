@@ -5,7 +5,6 @@ import 'package:worli_dairy/core/services/ist_time.dart';
 import 'package:worli_dairy/core/theme/app_colors.dart';
 import 'package:worli_dairy/features/consumer/controllers/consumer_controller.dart';
 import 'package:worli_dairy/features/consumer/views/widget.dart';
-import 'package:worli_dairy/shared/widgets/widgets.dart' hide Notice, Pill;
 
 
 
@@ -69,7 +68,7 @@ class _SubscriptionFormState extends State<_SubscriptionForm> {
   String? productId;
   int qty = 1;
   String frequency = 'daily';
-  DateTime startDate = Ist.now();
+  DateTime startDate = Ist.now().add(const Duration(days: 1));
   final weekdays = <int>{};
 
   @override
@@ -194,8 +193,8 @@ class _SubscriptionFormState extends State<_SubscriptionForm> {
               final date = await showDatePicker(
                 context: context,
                 initialDate: startDate,
-                firstDate: DateTime.now(),
-                lastDate: DateTime.now().add(
+                firstDate: Ist.now().add(const Duration(days: 1)),
+                lastDate: Ist.now().add(
                   const Duration(days: 365),
                 ),
               );
@@ -260,9 +259,11 @@ class _ManageSubscription extends StatelessWidget {
                   ),
                 ),
               ),
-              const Pill(
-                text: 'ACTIVE',
-                color: AppColors.grass,
+              Pill(
+                text: subscription.pausedFrom != null ? 'PAUSED' : 'ACTIVE',
+                color: subscription.pausedFrom != null
+                    ? AppColors.warning
+                    : AppColors.grass,
               ),
             ],
           ),
@@ -277,8 +278,23 @@ class _ManageSubscription extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text('Quantity: ${subscription.qty}'),
-          Text('Frequency: ${subscription.frequency}'),
-          Text('Start date: ${subscription.startDate}'),
+          Text('Frequency: ${_frequencyLabel(subscription)}'),
+          Text('Start date: ${Ist.pretty(subscription.startDate)}'),
+          if (product != null)
+            Text(
+              'Cost per delivery: ₹${(product.price * subscription.qty).toStringAsFixed(0)}',
+            ),
+          if (subscription.pausedFrom != null && subscription.pausedTo != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Paused ${Ist.pretty(subscription.pausedFrom!)} to ${Ist.pretty(subscription.pausedTo!)}',
+                style: const TextStyle(
+                  color: AppColors.warning,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           const Divider(height: 28),
 
           ListTile(
@@ -301,15 +317,16 @@ class _ManageSubscription extends StatelessWidget {
             subtitle: const Text('Pause your delivery temporarily'),
             onTap: () => _pickPauseDates(context),
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              Icons.play_circle_outline_rounded,
-              color: AppColors.grass,
+          if (subscription.pausedFrom != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(
+                Icons.play_circle_outline_rounded,
+                color: AppColors.grass,
+              ),
+              title: const Text('Resume subscription'),
+              onTap: () => controller.resumeSubscription(),
             ),
-            title: const Text('Resume subscription'),
-            onTap: () => controller.resumeSubscription(),
-          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.edit_outlined),
@@ -321,12 +338,25 @@ class _ManageSubscription extends StatelessWidget {
     );
   }
 
+  static String _frequencyLabel(Subscription s) {
+    switch (s.frequency) {
+      case 'alternate':
+        return 'Alternate days';
+      case 'weekdays':
+        const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        final days = s.weekdays.where((d) => d >= 1 && d <= 7).map((d) => names[d - 1]);
+        return days.join(', ');
+      default:
+        return 'Every day';
+    }
+  }
+
   Future<void> _pickPauseDates(BuildContext context) async {
     final from = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-      initialDate: DateTime.now().add(const Duration(days: 1)),
+      firstDate: Ist.now().add(const Duration(days: 1)),
+      lastDate: Ist.now().add(const Duration(days: 365)),
+      initialDate: Ist.now().add(const Duration(days: 1)),
       helpText: 'Pause from',
     );
 
@@ -408,9 +438,29 @@ class _ProfileFormState extends State<_ProfileForm> {
   final phone = TextEditingController();
   final address = TextEditingController();
   final instructions = TextEditingController();
+  late final Worker _worker;
+  bool _filled = false;
+
+  void _prefill(Map<String, dynamic> u) {
+    if (_filled || u.isEmpty) return;
+    _filled = true;
+    name.text = u['name']?.toString() ?? '';
+    phone.text = u['phone']?.toString() ?? '';
+    address.text = u['address']?.toString() ?? '';
+    instructions.text = u['deliveryInstructions']?.toString() ?? '';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final c = Get.find<ConsumerController>();
+    _prefill(c.user);
+    _worker = ever(c.user, (m) => _prefill(Map<String, dynamic>.from(m as Map)));
+  }
 
   @override
   void dispose() {
+    _worker.dispose();
     name.dispose();
     phone.dispose();
     address.dispose();
@@ -455,6 +505,7 @@ class _ProfileFormState extends State<_ProfileForm> {
             controller: instructions,
             decoration: const InputDecoration(
               labelText: 'Delivery instructions',
+              hintText: 'e.g. Ring the bell, leave at the door, hang on the gate',
               prefixIcon: Icon(Icons.notes_rounded),
             ),
           ),

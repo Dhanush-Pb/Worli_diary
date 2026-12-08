@@ -18,6 +18,12 @@ class SeedData {
         '$base/product.product/251/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%20Subscribe%21%20%281%20L%2C%20Daily%2C%201%20Week%29?unique=faa5622';
     const milk67 =
         '$base/product.image/67/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%20Subscribe%21?unique=f395a65';
+    const milk68 =
+        '$base/product.image/68/image_1024/WEBSITE%20IMAGES%20-%201.webp?unique=f395a65';
+    const milk69 =
+        '$base/product.image/69/image_1024/image_128?unique=f395a65';
+    const milk70 =
+        '$base/product.image/70/image_1024/image_1024?unique=f395a65';
 
     const trial3_348 =
         '$base/product.product/348/image_1024/Farm%20Fresh%20Desi%20A2%20Milk%20-%203%20Day%20Trial%20%280.5%20L%29?unique=a3cd520';
@@ -55,11 +61,11 @@ class SeedData {
       {
         'id': 'a2_milk',
         'name': 'Farm Fresh Desi A2 Milk - Subscribe!',
-        'unit': '1 L',
+        'unit': '500 ml',
         'price': 60,
         'category': 'milk',
         'imageUrl': milk251,
-        'imageUrls': [milk251, milk67],
+        'imageUrls': [milk251, milk67, milk68, milk69, milk70],
         'purchaseType': 'subscription',
         'subscriptionAllowed': true,
         'active': true,
@@ -126,6 +132,9 @@ class SeedData {
       {'id': 'image_59', 'imageUrl': ghee59},
       {'id': 'image_251', 'imageUrl': milk251},
       {'id': 'image_67', 'imageUrl': milk67},
+      {'id': 'image_68', 'imageUrl': milk68},
+      {'id': 'image_69', 'imageUrl': milk69},
+      {'id': 'image_70', 'imageUrl': milk70},
       {'id': 'image_348', 'imageUrl': trial3_348},
       {'id': 'image_88', 'imageUrl': trial3_88},
       {'id': 'image_334', 'imageUrl': paneer334},
@@ -144,7 +153,7 @@ class SeedData {
       );
     }
     // Old gallery entries not used on the shop.
-    for (final old in ['image_68', 'image_85', 'image_89']) {
+    for (final old in ['image_85', 'image_89']) {
       batch.delete(db.doc('product_gallery/$old'));
     }
 
