@@ -51,6 +51,7 @@ class ConsumerController extends GetxController {
 
   final List<StreamSubscription> _streams = [];
   Razorpay? _razorpay;
+  int _pendingAmount = 0;
   bool _paying = false;
   final paying = false.obs;
 
@@ -473,13 +474,15 @@ class ConsumerController extends GetxController {
       Get.snackbar('Added',
           lastMessage ?? '$added item${added == 1 ? '' : 's'} added for ${Ist.pretty(effectiveDate)}.',
           snackPosition: SnackPosition.BOTTOM);
+    } on ApiError catch (e) {
+      Get.snackbar('Could not add', e.message, snackPosition: SnackPosition.BOTTOM);
     } on FirebaseFunctionsException catch (e) {
       Get.snackbar(added > 0 ? 'Partly added ($added of $qty)' : 'Could not add',
           _friendly(e),
           snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
       debugPrint('addOn failed: $e');
-      Get.snackbar('Could not add', 'Check your internet and try again.',
+      Get.snackbar('Could not add', '$e',
           snackPosition: SnackPosition.BOTTOM);
     } finally {
       addingProducts.remove(productId);
@@ -573,9 +576,9 @@ class ConsumerController extends GetxController {
       if (o['keyId'] == null || o['orderId'] == null) {
         throw Exception('Payment order could not be created.');
       }
+      _pendingAmount = rupees;
       _razorpay!.open({
         'key': o['keyId'],
-        'order_id': o['orderId'],
         'amount': o['amountPaise'],
         'currency': 'INR',
         'name': 'Worli Dairy',
@@ -602,6 +605,7 @@ class ConsumerController extends GetxController {
       'orderId': r.orderId,
       'paymentId': r.paymentId,
       'signature': r.signature,
+      'amount': _pendingAmount,
     };
     await _savePending(data);
     final done = await _verifyPayment(data);
@@ -632,9 +636,14 @@ class ConsumerController extends GetxController {
           'orderId': data['orderId'],
           'paymentId': data['paymentId'],
           'signature': data['signature'],
+          'amount': data['amount'],
         });
         await _clearPending();
         Get.snackbar('Wallet updated', res['message']?.toString() ?? 'Money added to your wallet.');
+        return true;
+      } on ApiError catch (e) {
+        await _clearPending();
+        Get.snackbar('Payment check failed', e.message);
         return true;
       } on FirebaseFunctionsException catch (e) {
         if (e.code != 'unavailable' && e.code != 'deadline-exceeded') {

@@ -14,12 +14,48 @@ class AuthService {
   static String? get uid => session.value?['uid'];
   static String? get role => session.value?['role'];
 
+  // 6 consumers, 3 riders, 1 admin. Mock OTP for all: 123456
   static const _demo = {
+    // consumers
     '9999999999': {'uid': 'consumer1', 'role': 'consumer', 'name': 'Demo Customer 1'},
     '9888888888': {'uid': 'consumer2', 'role': 'consumer', 'name': 'Demo Customer 2'},
-    '9777777777': {'uid': 'rider1', 'role': 'rider', 'name': 'Demo Rider'},
-    '9666666666': {'uid': 'admin1', 'role': 'admin', 'name': 'Demo Admin'},
+    '9777777777': {'uid': 'consumer3', 'role': 'consumer', 'name': 'Demo Customer 3'},
+    '9666666666': {'uid': 'consumer4', 'role': 'consumer', 'name': 'Demo Customer 4'},
+    '9555555555': {'uid': 'consumer5', 'role': 'consumer', 'name': 'Demo Customer 5'},
+    '9444444444': {'uid': 'consumer6', 'role': 'consumer', 'name': 'Demo Customer 6'},
+    // riders
+    '9111111111': {'uid': 'rider1', 'role': 'rider', 'name': 'Demo Rider 1'},
+    '9222222222': {'uid': 'rider2', 'role': 'rider', 'name': 'Demo Rider 2'},
+    '9333333333': {'uid': 'rider3', 'role': 'rider', 'name': 'Demo Rider 3'},
+    // admin
+    '9000000000': {'uid': 'admin1', 'role': 'admin', 'name': 'Demo Admin'},
   };
+
+  /// Creates any missing demo user so riders and customers show up in Admin straight away.
+  static Future<void> seedDemoUsers() async {
+    try {
+      final db = FirebaseFirestore.instance;
+      for (final e in _demo.entries) {
+        final ref = db.doc('users/${e.value['uid']}');
+        final snap = await ref.get().timeout(const Duration(seconds: 10));
+        if (snap.exists) continue;
+        final role = e.value['role'];
+        await ref.set({
+          'phone': '+91${e.key}',
+          'role': role,
+          'name': e.value['name'],
+          'address': 'Worli, Mumbai',
+          if (role == 'consumer') ...{
+            'walletBalance': 500,
+            'streak': 0,
+            'badges': <String>[],
+          },
+        });
+      }
+    } catch (e) {
+      debugPrint('DEMO SEED FAILED: $e');
+    }
+  }
 
   /// Call once at app start: keeps the customer logged in after a restart.
   static Future<void> restore() async {
@@ -58,7 +94,7 @@ class AuthService {
     debugPrint('LOGIN OK: ${d['role']}');
     session.value = d; // log in immediately, do not wait for Firestore
     _save(d);
-    _seed(p, d, isNew); // runs in the background
+    _seed(p, d, isNew).then((_) => seedDemoUsers()); // runs in the background
   }
 
   static Future<void> _save(Map<String, String> d) async {

@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart'; // for guarded()
 import '../../../core/services/ist_time.dart';
+import '../../consumer/controllers/consumer_controller.dart';
 
 class AdminController extends GetxController {
   final db = FirebaseFirestore.instance;
@@ -101,6 +102,15 @@ class AdminController extends GetxController {
 
   Future<void> assignRider(String customerId, String? riderId) => guarded(() async {
         await db.doc('users/$customerId').set({'riderId': riderId}, SetOptions(merge: true));
+        // Move this customer's stops for today and later to the new rider straight away.
+        final today = Ist.today();
+        final snap = await db.collection('deliveries').where('customerId', isEqualTo: customerId).get();
+        for (final d in snap.docs) {
+          final date = d.data()['date']?.toString() ?? '';
+          if (date.compareTo(today) >= 0 && d.data()['status'] == 'pending') {
+            await d.reference.update({'riderId': riderId});
+          }
+        }
         return null;
       }, ok: 'Route updated');
 
@@ -120,4 +130,44 @@ class AdminController extends GetxController {
         await db.doc('settings/app').set(s, SetOptions(merge: true));
         return null;
       }, ok: 'Settings saved');
+
+  /// Builds delivery stops for [date] from every active subscription (+ existing add-ons),
+  /// and puts each stop on the rider assigned to that customer. Safe to press again.
+  Future<void> generateDeliveries(String date) => guarded(() async {
+        final subsSnap = await db.collection('subscriptions').get();
+        final skips = await db.collection('subscription_skips').where('date', isEqualTo: date).get();
+        final skipped = skips.docs.map((d) => d.data()['customerId'].toString()).toSet();
+        final prods = {for (final p in (await db.collection('products').get()).docs) p.id: p.data()};
+        var n = 0, seq = 0;
+        for (final sd in subsSnap.docs) {
+          final uid = sd.id;
+          final sub = Subscription.from(sd.data());
+          if (!ConsumerController.scheduleMatches(sub.frequency, sub.weekdays, sub.startDate, date)) continue;
+          final pf = sub.pausedFrom ?? '', pt = sub.pausedTo ?? '';
+          if (pf.isNotEmpty && pt.isNotEmpty && date.compareTo(pf) >= 0 && date.compareTo(pt) <= 0) continue;
+          if (skipped.contains(uid)) continue;
+          final user = (await db.doc('users/$uid').get()).data() ?? {};
+          final ref = db.doc('deliveries/${uid}_$date');
+          final ex = (await ref.get()).data();
+          final items = ((ex?['items'] as List?) ?? const [])
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .where((e) => e['addOn'] == true)
+              .toList();
+          final p = prods[sub.productId] ?? {};
+          items.insert(0, {'productId': sub.productId, 'name': p['name'] ?? 'Milk', 'qty': sub.qty, 'price': p['price'] ?? 0});
+          await ref.set({
+            'date': date,
+            'customerId': uid,
+            'status': ex?['status'] ?? 'pending',
+            'name': user['name'] ?? '',
+            'address': user['address'] ?? '',
+            'instructions': user['deliveryInstructions'] ?? user['instructions'] ?? '',
+            'riderId': user['riderId'],
+            'seq': ++seq,
+            'items': items,
+          }, SetOptions(merge: true));
+          n++;
+        }
+        return {'message': '$n deliveries ready for $date'};
+      });
 }

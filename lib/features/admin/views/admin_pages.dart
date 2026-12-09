@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/seed_data.dart';
+import '../../../core/services/ist_time.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../controllers/admin_controller.dart';
@@ -22,6 +23,11 @@ class TodayPage extends StatelessWidget {
         int n(List l, String s) => l.where((d) => d.status == s).length;
         return ListView(children: [
           _title('Today\'s delivery status'),
+          Wrap(spacing: 8, children: [
+            ElevatedButton(onPressed: () => _c.generateDeliveries(Ist.today()), child: const Text('Generate today\'s deliveries')),
+            ElevatedButton(onPressed: () => _c.generateDeliveries(Ist.tomorrow()), child: const Text('Generate tomorrow')),
+          ]),
+          const SizedBox(height: 12),
           if (byRider.isEmpty) const SizedBox(height: 200, child: EmptyState('No deliveries generated for today')),
           for (final e in byRider.entries)
             Card(
