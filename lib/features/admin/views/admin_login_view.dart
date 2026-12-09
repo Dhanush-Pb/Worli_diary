@@ -10,7 +10,7 @@ class AdminLoginView extends StatefulWidget {
 }
   //
 class _S extends State<AdminLoginView> {
-  final phone = TextEditingController(text: '9666666666');
+  final phone = TextEditingController(text: '9000000000');
   final otp = TextEditingController();
   bool sent = false, busy = false;
 
