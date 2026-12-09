@@ -88,7 +88,7 @@ class _S extends State<AdminLoginView> {
                 child: Text(busy ? 'Please wait...' : (sent ? 'Verify & Login' : 'Send OTP')),
               ),
               const SizedBox(height: 12),
-              const Text('Demo admin: 9666666666, OTP 123456', style: TextStyle(fontSize: 12)),
+              const Text('Demo admin: 9000000000, OTP 123456', style: TextStyle(fontSize: 12)),
             ]),
           ),
         ),
